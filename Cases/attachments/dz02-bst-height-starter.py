@@ -1,99 +1,83 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""ДЗ 2. Эксперимент: высота BST и деградация операций — стартовая заготовка.
+"""ДЗ 2. Высота BST, средняя глубина и время успешного поиска."""
 
-Заготовка — это каркас, а не решение: заполните все TODO самостоятельно
-в соответствии с КИМ-02 (Cases) и правилами использования генеративного ИИ
-(docs/ai-verification.md). Класс BST из ЛР 5 рекомендуется подключить как
-модуль; ниже дан минимальный узел и сигнатуры на случай автономного запуска.
-
-Запуск: python dz02-bst-height-starter.py --variant N
-"""
 from __future__ import annotations
 
 import argparse
+import math
 import random
+import runpy
 import statistics
+import sys
 import time
+from pathlib import Path
 
-# ---------------------------------------------------------------------------
-# 1. Узел и итеративная вставка
-#    Внимание: на упорядоченном потоке дерево вырождается в список глубиной
-#    до 10^4, поэтому вставка и обходы должны быть итеративными —
-#    рекурсивные варианты вызовут RecursionError.
-# ---------------------------------------------------------------------------
-
-
-class Node:
-    """Узел BST: ключ и ссылки на левое и правое поддеревья."""
-
-    __slots__ = ("key", "left", "right")
-
-    def __init__(self, key: int) -> None:
-        self.key = key
-        self.left: Node | None = None
-        self.right: Node | None = None
+# ЛР 5 изменяет глобальный лимит рекурсии. В эксперименте все обходы итеративны.
+lab_path = Path(__file__).resolve().parents[2] / "M3-trees/lab05-bst-variant01.py"
+limit = sys.getrecursionlimit()
+try:
+    lab = runpy.run_path(str(lab_path))
+finally:
+    sys.setrecursionlimit(limit)
+Node, BST = lab["Node"], lab["BST"]
 
 
 def insert_iter(root: Node | None, key: int) -> Node:
-    """Итеративная вставка ключа в BST; возвращает корень дерева.
-
-    Дубликаты игнорируются (ключи в эксперименте уникальны).
-    """
-    # TODO: спуститься от корня циклом до свободной позиции и подвесить узел
-    raise NotImplementedError
+    """Вставка из ЛР 5 игнорирует дубликаты и спускается по дереву в цикле."""
+    tree = BST()
+    tree.root = root
+    tree.insert(key)
+    return tree.root
 
 
 def build_bst(keys: list[int]) -> Node | None:
-    """Строит BST последовательной итеративной вставкой ключей."""
-    root: Node | None = None
+    tree = BST()
     for key in keys:
-        root = insert_iter(root, key)
-    return root
+        tree.insert(key)
+    return tree.root
 
 
-# ---------------------------------------------------------------------------
-# 2. Измеряемые величины: высота и средняя глубина узла
-# ---------------------------------------------------------------------------
+def depths(root: Node | None):
+    """Явный стек пар (узел, расстояние от корня в рёбрах)."""
+    if root is None:
+        return
+    stack = [(root, 0)]
+    while stack:
+        node, depth = stack.pop()
+        yield depth
+        if node.left:
+            stack.append((node.left, depth + 1))
+        if node.right:
+            stack.append((node.right, depth + 1))
 
 
 def tree_height(root: Node | None) -> int:
-    """Высота дерева: число рёбер на самом длинном пути от корня до листа.
-
-    Пустое дерево: -1; один узел: 0. Реализовать итеративно
-    (обход в ширину или в глубину с явным стеком/очередью).
-    """
-    # TODO: реализовать итеративный обход с отслеживанием глубины
-    raise NotImplementedError
+    return max(depths(root), default=-1)
 
 
 def sum_depths(root: Node | None) -> int:
-    """Сумма глубин всех узлов (глубина корня — 0). Итеративно."""
-    # TODO: обойти дерево, накапливая глубину каждого узла
-    raise NotImplementedError
+    return sum(depths(root))
 
 
 def count_nodes(root: Node | None) -> int:
-    """Число узлов дерева. Итеративно."""
-    # TODO: реализовать подсчёт узлов
-    raise NotImplementedError
+    return sum(1 for _ in depths(root))
 
 
 def avg_depth(root: Node | None) -> float:
-    """Средняя глубина узла: sum_depths / count_nodes (0.0 для пустого)."""
-    # TODO: выразить через sum_depths и count_nodes, обработать пустое дерево
-    raise NotImplementedError
+    return sum_depths(root) / count_nodes(root) if root else 0.0
 
 
 def inorder_keys(root: Node | None) -> list[int]:
-    """Ключи in-order-обхода (итеративно, с явным стеком) — для верификации."""
-    # TODO: реализовать итеративный in-order
-    raise NotImplementedError
-
-
-# ---------------------------------------------------------------------------
-# 3. Верификация (шаги 1–3 методики docs/ai-verification.md)
-# ---------------------------------------------------------------------------
+    result = []
+    stack = []
+    node = root
+    while stack or node:
+        while node:
+            stack.append(node)
+            node = node.left
+        node = stack.pop()
+        result.append(node.key)
+        node = node.right
+    return result
 
 
 def self_check() -> None:
@@ -124,6 +108,8 @@ def self_check() -> None:
         root = build_bst(keys)
         assert inorder_keys(root) == sorted(keys)
         assert count_nodes(root) == len(keys)
+    assert inorder_keys(insert_iter(small, 2)) == [1, 2, 3]
+    assert tree_height(build_bst(list(range(100, 0, -1)))) == 99
     print("self_check: OK")
 
 
@@ -135,64 +121,85 @@ SIZES = [100, 300, 1_000, 3_000, 10_000]  # геометрический шаг,
 REPEATS = 5
 
 
-def random_keys(n: int, rng: random.Random) -> list[int]:
-    """n уникальных случайных ключей (детерминированно по seed варианта)."""
-    return rng.sample(range(10 * n), n)
+N_QUERIES = 500
 
 
 def ordered_keys(n: int) -> list[int]:
-    """n упорядоченных ключей 1..n — худший поток вставок для BST."""
     return list(range(1, n + 1))
 
 
+def random_keys(n: int, rng: random.Random) -> list[int]:
+    return rng.sample(range(1, n + 1), n)
+
+
 def bench_search(root: Node | None, queries: list[int]) -> float:
-    """Медиана времени поиска всех ключей queries по REPEATS запускам."""
-
-    def run() -> None:
-        for q in queries:
-            node = root
-            while node is not None and node.key != q:
-                node = node.left if q < node.key else node.right
-
-    run()  # прогрев — не учитывается
+    """Медиана времени серии одинаковых для двух деревьев запросов, секунды."""
+    tree = BST()
+    tree.root = root
+    assert all(tree.search(q) for q in queries)
     times = []
     for _ in range(REPEATS):
-        t0 = time.perf_counter()
-        run()
-        times.append(time.perf_counter() - t0)
+        start = time.perf_counter()
+        for q in queries:
+            tree.search(q)
+        times.append(time.perf_counter() - start)
     return statistics.median(times)
 
 
-def run_experiment(seed: int) -> None:
-    """Таблица: n, высота и средняя глубина для двух потоков, опорные величины."""
+def plot_results(rows, out: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5))
+    for ax, column, title in zip(axes, (1, 2), ("Высота", "Средняя глубина")):
+        ax.loglog(SIZES, [row[column] for row in rows], "o-", label="Перестановка")
+        ax.loglog(
+            SIZES, [row[column + 2] for row in rows], "s-", label="По возрастанию"
+        )
+        ax.loglog(SIZES, [math.log2(n) for n in SIZES], "--", label="log₂ n")
+        ax.loglog(SIZES, SIZES, "k:", label="n")
+        ax.set(title=title, xlabel="Количество ключей", ylabel="Количество рёбер")
+        ax.grid(True, which="both", alpha=0.25)
+        ax.legend()
+    fig.suptitle("Одинаковые ключи в BST при двух порядках вставки")
+    fig.tight_layout()
+    fig.savefig(out / "dz02_bst.png", dpi=150)
+    plt.close(fig)
+
+
+def run_experiment(seed: int, out: Path) -> None:
     rng = random.Random(seed)
-    header = (f"{'n':>7} {'h_случ':>8} {'d_случ':>8} "
-              f"{'h_упор':>8} {'d_упор':>8} {'log2(n)':>8}")
-    print(header)
-    import math
+    rows = []
+    print("n h_rand d_rand h_asc d_asc log2(n) search_rand_us search_asc_us")
     for n in SIZES:
-        root_rand = build_bst(random_keys(n, rng))
-        root_ord = build_bst(ordered_keys(n))
-        print(f"{n:>7} {tree_height(root_rand):>8} "
-              f"{avg_depth(root_rand):>8.1f} {tree_height(root_ord):>8} "
-              f"{avg_depth(root_ord):>8.1f} {math.log2(n):>8.1f}")
-        # TODO: замерить bench_search для обоих деревьев на одинаковых
-        #       запросах и включить сравнение времени в отчёт
-    # TODO: построить графики h(n) для обоих потоков на фоне log2(n) и n
-    #       (matplotlib) и включить их в отчёт
-    # TODO: в отчёте объяснить деградацию операций до O(n), привести справку
-    #       об AVL (высота <= 1.44*log2(n), цена балансировки) и
-    #       вывод-рекомендацию о выборе структуры
+        keys = ordered_keys(n)
+        shuffled = build_bst(random_keys(n, rng))
+        chain = build_bst(keys)
+        assert inorder_keys(shuffled) == inorder_keys(chain) == keys
+        assert tree_height(chain) == n - 1 and avg_depth(chain) == (n - 1) / 2
+        queries = rng.choices(keys, k=N_QUERIES)
+        row = (
+            n,
+            tree_height(shuffled),
+            avg_depth(shuffled),
+            tree_height(chain),
+            avg_depth(chain),
+            math.log2(n),
+            bench_search(shuffled, queries) * 1e6 / N_QUERIES,
+            bench_search(chain, queries) * 1e6 / N_QUERIES,
+        )
+        rows.append(row)
+        print(*(round(value, 3) for value in row))
+    out.mkdir(parents=True, exist_ok=True)
+    plot_results(rows, out)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--variant", type=int, required=True, help="номер варианта")
+    ap.add_argument("--variant", type=int, required=True)
+    ap.add_argument("--out", type=Path, default=Path(__file__).parent)
     args = ap.parse_args()
-    seed = 30 + args.variant
-    random.seed(seed)
     self_check()
-    run_experiment(seed)
+    run_experiment(30 + args.variant, args.out)
 
 
 if __name__ == "__main__":
