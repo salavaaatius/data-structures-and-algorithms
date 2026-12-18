@@ -1,14 +1,5 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""ДЗ 1. Верификация ИИ-сгенерированной сортировки — стартовая заготовка.
+"""ДЗ 1. Проверка двух версий QuickSort на одинаковых входах."""
 
-Заготовка — это каркас, а не решение: заполните все TODO самостоятельно
-в соответствии с КИМ-01 (Cases) и методикой верификации по шагам 1–4
-(docs/ai-verification.md). Проверяемый код лежит рядом, в dz01-ai-code.py;
-исправлять его до завершения верификации запрещено.
-
-Запуск: python dz01-verification-starter.py --variant N
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,143 +7,119 @@ import importlib.util
 import random
 import statistics
 import time
+from collections import Counter
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
-# 0. Загрузка проверяемого кода
-# ---------------------------------------------------------------------------
-# Имя файла содержит дефисы, поэтому обычный import не подходит —
-# модуль загружается по пути через importlib.
-
 AI_CODE_PATH = Path(__file__).with_name("dz01-ai-code.py")
+SIZES = (100, 200, 400, 800, 1600, 3200, 6400)
+REPEATS = 5
 
 
-def load_quicksort():
-    """Загружает функцию quicksort из соседнего файла dz01-ai-code.py."""
-    spec = importlib.util.spec_from_file_location("dz01_ai_code", AI_CODE_PATH)
+def load_quicksort(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.quicksort
 
 
-quicksort = load_quicksort()
-
-# ---------------------------------------------------------------------------
-# 1. Шаг 1 методики: инварианты сортировки
-# ---------------------------------------------------------------------------
-
-
 def is_sorted(a: list[int]) -> bool:
-    """Инвариант 1: последовательность упорядочена по неубыванию."""
-    # TODO: реализовать проверку соседних пар
-    raise NotImplementedError
+    return all(a[i - 1] <= a[i] for i in range(1, len(a)))
 
 
 def same_multiset(a: list[int], b: list[int]) -> bool:
-    """Инвариант 2: b — перестановка a (мультимножества элементов совпадают)."""
-    # TODO: реализовать через collections.Counter
-    raise NotImplementedError
+    return Counter(a) == Counter(b)
 
 
 def check_invariants(original: list[int], result: list[int]) -> list[str]:
-    """Возвращает список нарушенных инвариантов (пустой список — нарушений нет)."""
-    # TODO: проверить оба инварианта и вернуть понятные сообщения о нарушениях
-    raise NotImplementedError
-
-
-# ---------------------------------------------------------------------------
-# 2. Шаг 2 методики: репрезентативные тесты
-# ---------------------------------------------------------------------------
+    errors = []
+    if not is_sorted(result):
+        errors.append("нарушен порядок")
+    if not same_multiset(original, result):
+        errors.append("изменились кратности")
+    return errors
 
 
 def representative_cases(rng: random.Random) -> list[tuple[str, list[int]]]:
-    """Именованные тестовые входы по классам методики.
-
-    Обязательные классы: граничные (пустой, один, два элемента);
-    вырожденные (все элементы равны, уже отсортированный, обратно
-    отсортированный); типовые случайные с дубликатами и отрицательными
-    числами (генерируются через rng — seed по варианту).
-    """
-    # TODO: вернуть список пар (название класса, вход)
-    raise NotImplementedError
-
-
-def run_representative_tests(rng: random.Random) -> None:
-    """Прогоняет quicksort по всем классам входов и печатает нарушения инвариантов."""
-    # TODO: для каждого входа вызвать quicksort и check_invariants;
-    # TODO: зафиксировать, какой класс входов вскрывает какой дефект.
-    raise NotImplementedError
+    return [
+        ("пустой", []),
+        ("один", [7]),
+        ("два", [2, -1]),
+        ("два одинаковых", [1, 1]),
+        ("все одинаковы", [5] * 8),
+        ("возрастание", list(range(10))),
+        ("убывание", list(range(10, 0, -1))),
+        ("смешанный", [-2, 0, 3, -2, 3]),
+        ("случайный", [rng.randint(-5, 5) for _ in range(15)]),
+    ]
 
 
-# ---------------------------------------------------------------------------
-# 3. Шаг 3 методики: сравнение с эталоном sorted()
-# ---------------------------------------------------------------------------
+def inspect_sort(fn, data):
+    source = data.copy()
+    result = fn(source)
+    errors = check_invariants(data, result)
+    if source != data or result is source:
+        errors.append("нарушен контракт копирования")
+    if result != sorted(data):
+        errors.append("расхождение с sorted")
+    return result, errors
 
 
-def compare_with_reference(rng: random.Random, runs: int = 300) -> None:
-    """Сверка quicksort с sorted() на сотнях случайных входов.
-
-    Генерируйте входы разных размеров (включая маленькие: именно на них
-    удобно локализовать расхождение), обязательно с дубликатами и
-    отрицательными числами. Каждое расхождение печатайте вместе со входом,
-    чтобы затем свести его к минимальному контрпримеру.
-    """
-    # TODO: цикл на runs итераций: вход -> quicksort(вход) vs sorted(вход);
-    # TODO: подсчитать и напечатать число расхождений и минимальный контрпример.
-    raise NotImplementedError
-
-
-# ---------------------------------------------------------------------------
-# 4. Шаг 4 методики: бенчмарк на трёх классах входов
-# (методика — docs/reproducibility.md: прогрев, >=5 повторов, медиана)
-# ---------------------------------------------------------------------------
-
-SIZES = [500, 1_000, 2_000, 4_000, 8_000]
-REPEATS = 5
-INPUT_KINDS = ("random", "sorted", "reversed")
-
-
-def make_input(rng: random.Random, n: int, kind: str) -> list[int]:
-    """Вход размера n одного из трёх классов: random / sorted / reversed."""
-    a = [rng.randint(-1000, 1000) for _ in range(n)]
-    if kind == "sorted":
-        a.sort()
-    elif kind == "reversed":
-        a.sort(reverse=True)
-    return a
+def compare_with_reference(fn, rng: random.Random, runs: int = 300) -> int:
+    failures = 0
+    shortest = None
+    for i in range(runs):
+        data = [rng.randint(-10, 10) for _ in range(rng.randrange(81))]
+        result, errors = inspect_sort(fn, data)
+        if errors:
+            failures += 1
+            if shortest is None or len(data) < len(shortest):
+                shortest = data
+            print(f"Тест {i + 1}: {data} -> {result}, {errors}")
+    print(f"Расхождения: {failures}/{runs}. Кратчайший вход: {shortest}")
+    return failures
 
 
 def bench(fn, data: list[int]) -> float:
-    """Медиана времени выполнения fn(data) по REPEATS запускам, с прогревом."""
-    fn(data)  # прогрев — не учитывается
+    fn(data)
     times = []
     for _ in range(REPEATS):
-        t0 = time.perf_counter()
+        start = time.perf_counter()
         fn(data)
-        times.append(time.perf_counter() - t0)
-    return statistics.median(times)
+        times.append(time.perf_counter() - start)
+    return statistics.median(times) * 1000
 
 
-def run_benchmarks(seed: int) -> None:
-    """Замеры quicksort на трёх классах входов; аварийные завершения фиксируются."""
+def verify(label, fn, seed, strict=False):
     rng = random.Random(seed)
-    for kind in INPUT_KINDS:
-        print(f"\nкласс входа: {kind}")
-        for n in SIZES:
-            data = make_input(rng, n, kind)
+    print(f"Версия: {label}, seed={seed}")
+    for name, data in representative_cases(rng):
+        result, errors = inspect_sort(fn, data)
+        print(f"{name}: {data} -> {result}, {errors or 'OK'}")
+        if strict and errors:
+            raise AssertionError(errors)
+    failures = compare_with_reference(fn, rng)
+    if strict and failures:
+        raise AssertionError("Сортировка не прошла сверку")
+
+    rows = []
+    print("n: случайный, по возрастанию, по убыванию (мс)")
+    for n in SIZES:
+        # Различные ключи изолируют эффект выбора опоры от потери повторов.
+        ordered = list(range(n))
+        times = []
+        for data in (rng.sample(ordered, n), ordered, ordered[::-1]):
             try:
-                print(f"  n={n:>6}  t={bench(quicksort, data):.6f} c")
+                duration = bench(fn, data)
+                if fn(data) != ordered:
+                    raise AssertionError("Ошибка на входе бенчмарка")
+                times.append(duration)
             except RecursionError:
-                # Аварийное завершение — тоже результат верификации:
-                # зафиксируйте его в отчёте вместе с размером входа.
-                print(f"  n={n:>6}  RecursionError")
-    # TODO: сопоставить рост времени по классам входов с заявленной в docstring
-    # TODO: оценкой O(n log n); объяснить наблюдаемую деградацию и её причину в коде.
-
-
-# ---------------------------------------------------------------------------
-# 5. Самопроверка каркаса (граничные случаи + сверка с эталоном stdlib)
-# ---------------------------------------------------------------------------
+                if strict:
+                    raise
+                times.append(None)
+        print(n, *("RecursionError" if t is None else f"{t:.4f}" for t in times))
+        rows.append((label, n, times))
+    return rows
 
 
 def self_check() -> None:
@@ -164,25 +131,51 @@ def self_check() -> None:
     rng = random.Random(0)
     for _ in range(100):  # сверка помощников с эталоном стандартной библиотеки
         a = [rng.randint(-20, 20) for _ in range(rng.randint(0, 30))]
-        assert is_sorted(sorted(a))          # эталон sorted() упорядочен
-        assert same_multiset(a, sorted(a))   # эталон — перестановка входа
+        assert is_sorted(sorted(a))  # эталон sorted() упорядочен
+        assert same_multiset(a, sorted(a))  # эталон — перестановка входа
     print("self_check: OK")
+
+
+def draw(rows, out: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
+    for ax, version in zip(axes, ("Исходная", "Исправленная")):
+        for index, name in enumerate(("Случайный", "По возрастанию", "По убыванию")):
+            points = [
+                (n, times[index])
+                for label, n, times in rows
+                if label == version and times[index] is not None
+            ]
+            if points:
+                x, y = zip(*points)
+                ax.loglog(x, y, marker="o", label=name)
+        ax.set(title=version, xlabel="Размер массива")
+        ax.grid(True, which="both", alpha=0.25)
+        ax.legend()
+    axes[0].set_ylabel("Медиана времени, мс")
+    fig.suptitle(
+        "QuickSort на одинаковых массивах · линии обрываются при RecursionError"
+    )
+    fig.tight_layout()
+    fig.savefig(out, dpi=145)
+    plt.close(fig)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--variant", type=int, required=True, help="номер варианта")
+    ap.add_argument("--variant", type=int, required=True)
+    ap.add_argument("--out", type=Path, default=Path(__file__).parent)
+    ap.add_argument("--original-only", action="store_true")
     args = ap.parse_args()
-    seed = 30 + args.variant  # вариантность — см. docs/reproducibility.md
-    random.seed(seed)
+    seed = 30 + args.variant
     self_check()
-    rng = random.Random(seed)
-    run_representative_tests(rng)          # шаги 1–2
-    compare_with_reference(rng, runs=300)  # шаг 3
-    run_benchmarks(seed)                   # шаг 4
-    # TODO: по итогам шагов 1–4 сформулировать в отчёте вердикт о применимости
-    # TODO: (принять / принять с доработкой / отклонить), исправить дефекты в копии
-    # TODO: файла и подтвердить исправление повторной полной верификацией.
+    rows = verify("Исходная", load_quicksort(AI_CODE_PATH), seed)
+    if not args.original_only:
+        fixed = AI_CODE_PATH.with_name("dz01-fixed.py")
+        rows.extend(verify("Исправленная", load_quicksort(fixed), seed, strict=True))
+        args.out.mkdir(parents=True, exist_ok=True)
+        draw(rows, args.out / "dz01_sort.png")
 
 
 if __name__ == "__main__":
